@@ -253,6 +253,14 @@ export default function AdminMenuPage() {
     e.preventDefault();
     setAllergenError('');
 
+    if (allergenDeclared && !allergenReviewed) {
+      const msg =
+        'Confirm that this dish has been reviewed against the listed major allergens before saving, or remove the declaration.';
+      setAllergenError(msg);
+      toast({ title: msg, kind: 'error' });
+      return;
+    }
+
     const rawAllergenDeclaration = allergenDeclared
       ? {
           contains: containsAllergens,
@@ -484,6 +492,9 @@ export default function AdminMenuPage() {
                         const mayCount = item.allergenDeclaration?.mayContain.length ?? 0;
                         return (
                           <>
+                            {status === 'DECLARED_UNREVIEWED' && (
+                              <Badge tone="amber">Allergens unreviewed</Badge>
+                            )}
                             {containsCount > 0 && (
                               <Badge tone="red">Contains: {containsCount}</Badge>
                             )}
@@ -779,10 +790,8 @@ export default function AdminMenuPage() {
                     className="mt-0.5 h-4 w-4 accent-[#c2410c]"
                   />
                   <span>
-                    I confirm this dish has been reviewed against the listed major allergens above.
-                    {containsAllergens.length === 0 && mayContainAllergens.length === 0
-                      ? ' (Required when no allergens are selected.)'
-                      : ''}
+                    I confirm this dish has been reviewed against the listed major allergens above.{' '}
+                    (Required when providing a declaration.)
                   </span>
                 </label>
 

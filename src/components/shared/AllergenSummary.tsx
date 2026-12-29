@@ -106,9 +106,27 @@ export function AllergenSummary({
 
   const contains = declaration?.contains ?? [];
   const mayContain = declaration?.mayContain ?? [];
+  const isUnreviewed = status === 'DECLARED_UNREVIEWED';
 
   return (
     <div className={cn('space-y-1.5 text-xs', className)}>
+      {isUnreviewed && (
+        <div
+          role="note"
+          className="flex items-start gap-2 rounded-lg border border-amber-400 bg-amber-50 px-2.5 py-2 text-amber-950"
+        >
+          <HelpCircle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-800" strokeWidth={1.75} />
+          <p className="min-w-0">
+            <span className="font-semibold">Unreviewed declaration:</span>{' '}
+            <span>
+              {variant === 'detailed'
+                ? 'These listed allergens have not been confirmed as reviewed by the restaurant. Please verify with staff before ordering.'
+                : 'Not yet reviewed — confirm with staff.'}
+            </span>
+          </p>
+        </div>
+      )}
+
       {contains.length > 0 && (
         <div className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-2.5 py-2 text-red-900">
           <AlertTriangle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-800" strokeWidth={2} />
