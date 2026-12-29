@@ -132,35 +132,46 @@ CREATE OR REPLACE FUNCTION public.menu_dietary_allergen_consistent(
 ) RETURNS boolean LANGUAGE plpgsql IMMUTABLE SET search_path = public AS $$
 DECLARE
   tags_arr text[];
-  contains_arr text[];
+  contains_arr text[] := ARRAY[]::text[];
+  may_contain_arr text[] := ARRAY[]::text[];
+  declared_arr text[];
 BEGIN
   IF p_decl IS NULL OR p_decl = 'null'::jsonb OR p_tags IS NULL THEN
     RETURN true;
   END IF;
-  IF jsonb_typeof(p_tags) <> 'array'
-     OR jsonb_typeof(p_decl) <> 'object'
-     OR jsonb_typeof(p_decl->'contains') <> 'array' THEN
+  IF jsonb_typeof(p_tags) <> 'array' OR jsonb_typeof(p_decl) <> 'object' THEN
     RETURN true;
   END IF;
 
   SELECT coalesce(array_agg(value #>> '{}'), ARRAY[]::text[])
     INTO tags_arr
     FROM jsonb_array_elements(p_tags);
-  SELECT coalesce(array_agg(value #>> '{}'), ARRAY[]::text[])
-    INTO contains_arr
-    FROM jsonb_array_elements(p_decl->'contains');
 
-  IF 'GLUTEN_FREE' = ANY(tags_arr) AND 'GLUTEN' = ANY(contains_arr) THEN
+  IF p_decl ? 'contains' AND jsonb_typeof(p_decl->'contains') = 'array' THEN
+    SELECT coalesce(array_agg(value #>> '{}'), ARRAY[]::text[])
+      INTO contains_arr
+      FROM jsonb_array_elements(p_decl->'contains');
+  END IF;
+
+  IF p_decl ? 'mayContain' AND jsonb_typeof(p_decl->'mayContain') = 'array' THEN
+    SELECT coalesce(array_agg(value #>> '{}'), ARRAY[]::text[])
+      INTO may_contain_arr
+      FROM jsonb_array_elements(p_decl->'mayContain');
+  END IF;
+
+  declared_arr := contains_arr || may_contain_arr;
+
+  IF 'GLUTEN_FREE' = ANY(tags_arr) AND 'GLUTEN' = ANY(declared_arr) THEN
     RETURN false;
   END IF;
-  IF 'DAIRY_FREE' = ANY(tags_arr) AND 'DAIRY' = ANY(contains_arr) THEN
+  IF 'DAIRY_FREE' = ANY(tags_arr) AND 'DAIRY' = ANY(declared_arr) THEN
     RETURN false;
   END IF;
   IF 'NUT_FREE' = ANY(tags_arr)
-     AND ('PEANUTS' = ANY(contains_arr) OR 'TREE_NUTS' = ANY(contains_arr)) THEN
+     AND ('PEANUTS' = ANY(declared_arr) OR 'TREE_NUTS' = ANY(declared_arr)) THEN
     RETURN false;
   END IF;
-  IF 'SOY_FREE' = ANY(tags_arr) AND 'SOY' = ANY(contains_arr) THEN
+  IF 'SOY_FREE' = ANY(tags_arr) AND 'SOY' = ANY(declared_arr) THEN
     RETURN false;
   END IF;
 

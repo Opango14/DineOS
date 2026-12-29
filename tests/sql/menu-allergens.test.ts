@@ -155,8 +155,8 @@ describe('menu dietary tags and allergen declarations migration', () => {
     ).rejects.toThrow(/check constraint/i);
   });
 
-  it('enforces consistency between free-from dietary tags and declared contains allergens', async () => {
-    const insertConflict = (tag: string, allergen: string) =>
+  it('enforces consistency between free-from dietary tags and both contains and mayContain allergens', async () => {
+    const insertConflict = (tag: string, allergen: string, list: 'contains' | 'mayContain') =>
       db.query(
         `INSERT INTO public.menu_items (id, restaurant_id, name, dietary_tags, allergen_declaration)
          VALUES ($1, $2, $3, $4::jsonb, $5::jsonb)`,
@@ -165,14 +165,43 @@ describe('menu dietary tags and allergen declarations migration', () => {
           restaurantId,
           'Conflict Dish',
           JSON.stringify([tag]),
-          JSON.stringify({ contains: [allergen], mayContain: [], reviewed: true }),
+          JSON.stringify({
+            contains: list === 'contains' ? [allergen] : [],
+            mayContain: list === 'mayContain' ? [allergen] : [],
+            reviewed: true,
+          }),
         ]
       );
 
-    await expect(insertConflict('GLUTEN_FREE', 'GLUTEN')).rejects.toThrow(/check constraint/i);
-    await expect(insertConflict('DAIRY_FREE', 'DAIRY')).rejects.toThrow(/check constraint/i);
-    await expect(insertConflict('NUT_FREE', 'PEANUTS')).rejects.toThrow(/check constraint/i);
-    await expect(insertConflict('NUT_FREE', 'TREE_NUTS')).rejects.toThrow(/check constraint/i);
-    await expect(insertConflict('SOY_FREE', 'SOY')).rejects.toThrow(/check constraint/i);
+    for (const list of ['contains', 'mayContain'] as const) {
+      await expect(insertConflict('GLUTEN_FREE', 'GLUTEN', list)).rejects.toThrow(
+        /check constraint/i
+      );
+      await expect(insertConflict('DAIRY_FREE', 'DAIRY', list)).rejects.toThrow(
+        /check constraint/i
+      );
+      await expect(insertConflict('NUT_FREE', 'PEANUTS', list)).rejects.toThrow(
+        /check constraint/i
+      );
+      await expect(insertConflict('NUT_FREE', 'TREE_NUTS', list)).rejects.toThrow(
+        /check constraint/i
+      );
+      await expect(insertConflict('SOY_FREE', 'SOY', list)).rejects.toThrow(
+        /check constraint/i
+      );
+    }
+
+    // Non-conflicting combination remains valid
+    await db.query(
+      `INSERT INTO public.menu_items (id, restaurant_id, name, dietary_tags, allergen_declaration)
+       VALUES ($1, $2, $3, $4::jsonb, $5::jsonb)`,
+      [
+        randomUUID(),
+        restaurantId,
+        'Nut-free Curry',
+        JSON.stringify(['NUT_FREE']),
+        JSON.stringify({ contains: ['DAIRY'], mayContain: ['SESAME'], reviewed: true }),
+      ]
+    );
   });
 });
