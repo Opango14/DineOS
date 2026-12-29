@@ -38,19 +38,33 @@ describe('getAllergenDeclarationStatus', () => {
     ).toBe('UNDECLARED');
   });
 
-  it('distinguishes declared allergens from reviewed no-listed-allergens', () => {
+  it('distinguishes unreviewed declared allergens from reviewed declarations and no-listed-allergens', () => {
     expect(
       getAllergenDeclarationStatus({
         contains: ['DAIRY'],
         mayContain: [],
         reviewed: false,
       })
-    ).toBe('DECLARED');
+    ).toBe('DECLARED_UNREVIEWED');
     expect(
       getAllergenDeclarationStatus({
         contains: [],
         mayContain: ['PEANUTS'],
         reviewed: false,
+      })
+    ).toBe('DECLARED_UNREVIEWED');
+    expect(
+      getAllergenDeclarationStatus({
+        contains: ['DAIRY'],
+        mayContain: [],
+        reviewed: true,
+      })
+    ).toBe('DECLARED');
+    expect(
+      getAllergenDeclarationStatus({
+        contains: [],
+        mayContain: ['PEANUTS'],
+        reviewed: true,
       })
     ).toBe('DECLARED');
     expect(
@@ -205,11 +219,55 @@ describe('validateDietaryAndAllergens', () => {
     ).toBe(false);
   });
 
-  it('allows free-from tags when allergen is only under mayContain', () => {
+  it('rejects dietary free-from tags that contradict declared mayContain allergens', () => {
+    const glutenMayContain = validateDietaryAndAllergens(['GLUTEN_FREE'], {
+      contains: [],
+      mayContain: ['GLUTEN'],
+      reviewed: true,
+    });
+    expect(glutenMayContain.valid).toBe(false);
+    if (!glutenMayContain.valid) {
+      expect(glutenMayContain.error).toMatch(/may contain/i);
+    }
+
+    expect(
+      validateDietaryAndAllergens(['DAIRY_FREE'], {
+        contains: [],
+        mayContain: ['DAIRY'],
+        reviewed: true,
+      }).valid
+    ).toBe(false);
+
     expect(
       validateDietaryAndAllergens(['NUT_FREE'], {
         contains: [],
         mayContain: ['TREE_NUTS'],
+        reviewed: true,
+      }).valid
+    ).toBe(false);
+
+    expect(
+      validateDietaryAndAllergens(['NUT_FREE'], {
+        contains: [],
+        mayContain: ['PEANUTS'],
+        reviewed: true,
+      }).valid
+    ).toBe(false);
+
+    expect(
+      validateDietaryAndAllergens(['SOY_FREE'], {
+        contains: [],
+        mayContain: ['SOY'],
+        reviewed: true,
+      }).valid
+    ).toBe(false);
+  });
+
+  it('allows free-from tags when no conflicting allergen is in contains or mayContain', () => {
+    expect(
+      validateDietaryAndAllergens(['NUT_FREE'], {
+        contains: ['DAIRY'],
+        mayContain: ['SESAME'],
         reviewed: true,
       })
     ).toEqual({ valid: true });
@@ -246,6 +304,20 @@ describe('menuItemSchema and mapper integration', () => {
       },
     });
     expect(conflict.success).toBe(false);
+
+    const mayContainConflict = menuItemSchema.safeParse({
+      categoryId: VALID_CATEGORY_ID,
+      name: 'Sesame Salad',
+      pricePaise: 18900,
+      dietaryType: 'VEG',
+      dietaryTags: ['NUT_FREE'],
+      allergenDeclaration: {
+        contains: [],
+        mayContain: ['TREE_NUTS'],
+        reviewed: true,
+      },
+    });
+    expect(mayContainConflict.success).toBe(false);
 
     const clearUpdate = menuItemUpdateSchema.safeParse({
       dietaryTags: [],

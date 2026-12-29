@@ -81,6 +81,7 @@ export interface AllergenDeclaration {
 
 export type AllergenDeclarationStatus =
   | 'UNDECLARED'
+  | 'DECLARED_UNREVIEWED'
   | 'DECLARED'
   | 'NO_LISTED_ALLERGENS';
 
@@ -93,7 +94,7 @@ const ALLOWED_DECLARATION_KEYS: ReadonlySet<string> = new Set([
   'notes',
 ]);
 
-/** Dietary tags that directly conflict with a declared `contains` allergen. */
+/** Dietary tags that directly conflict with a declared `contains` or `mayContain` allergen. */
 const DIETARY_TAG_CONFLICTS: ReadonlyArray<{
   tag: DietaryTagCode;
   allergens: readonly AllergenCode[];
@@ -125,7 +126,7 @@ export function getAllergenDeclarationStatus(
 ): AllergenDeclarationStatus {
   if (!declaration) return 'UNDECLARED';
   if (declaration.contains.length > 0 || declaration.mayContain.length > 0) {
-    return 'DECLARED';
+    return declaration.reviewed === true ? 'DECLARED' : 'DECLARED_UNREVIEWED';
   }
   if (declaration.reviewed === true) {
     return 'NO_LISTED_ALLERGENS';
@@ -264,18 +265,29 @@ export function validateDietaryAndAllergens(
   dietaryTags: readonly DietaryTagCode[],
   declaration: AllergenDeclaration | null | undefined
 ): { valid: true } | { valid: false; error: string } {
-  if (!declaration || declaration.contains.length === 0) {
+  if (
+    !declaration ||
+    (declaration.contains.length === 0 && declaration.mayContain.length === 0)
+  ) {
     return { valid: true };
   }
   const tagSet = new Set(dietaryTags);
   const containsSet = new Set(declaration.contains);
+  const mayContainSet = new Set(declaration.mayContain);
   for (const rule of DIETARY_TAG_CONFLICTS) {
     if (!tagSet.has(rule.tag)) continue;
-    const conflicting = rule.allergens.find((code) => containsSet.has(code));
-    if (conflicting) {
+    const inContains = rule.allergens.find((code) => containsSet.has(code));
+    if (inContains) {
       return {
         valid: false,
-        error: `${getDietaryTagLabel(rule.tag)} cannot be selected when the item is declared to contain ${getAllergenLabel(conflicting)}.`,
+        error: `${getDietaryTagLabel(rule.tag)} cannot be selected when the item is declared to contain ${getAllergenLabel(inContains)}.`,
+      };
+    }
+    const inMayContain = rule.allergens.find((code) => mayContainSet.has(code));
+    if (inMayContain) {
+      return {
+        valid: false,
+        error: `${getDietaryTagLabel(rule.tag)} cannot be selected when the item is declared as "may contain" ${getAllergenLabel(inMayContain)}.`,
       };
     }
   }
